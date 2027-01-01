@@ -71,6 +71,24 @@ test('builds from the home page, refines, and keeps the work after a reload', as
   expect(problems).toEqual([]);
 });
 
+// Regression: the app was dropped if the build ended while the URL was being cleaned.
+test('keeps an app that is ready at once on a slow device', async ({ page }) => {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  for (const delay of [45, 65, 90, 115]) {
+    await page.unroute('**/api/generate');
+    await page.route('**/api/generate', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      await route.fulfill({
+        contentType: 'text/plain; charset=utf-8',
+        body: appHtml(`After ${delay}`),
+      });
+    });
+    await buildFromHome(page, 'Build a quick app');
+    await expect(preview(page)).toHaveText(`After ${delay}`);
+  }
+});
+
 test('generated code cannot read the storage of the site', async ({
   page,
   context,

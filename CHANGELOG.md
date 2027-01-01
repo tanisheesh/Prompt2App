@@ -27,6 +27,7 @@ This format is based on [Keep a Changelog](https://keepachangelog.com). From the
 - The Groq SDK is no longer pulled into browser code
 
 ### 🐛 Fixed
+- A new app no longer disappears when its build ends while the Studio is still opening
 - "Copied" only shows when the copy really worked
 - The first build of an app is labelled v1 instead of v2 while it runs
 - App titles keep their first letters when a prompt starts with words like "make animals"

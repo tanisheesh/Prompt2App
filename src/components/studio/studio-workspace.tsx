@@ -88,11 +88,11 @@ export function StudioWorkspace() {
 
   // Load saved projects, then follow ?prompt, ?project or ?new from other pages.
   useEffect(() => {
-    const stored = hydrate();
-
     const search = searchParams.toString();
     if (lastHandledSearchRef.current === search) return;
     lastHandledSearchRef.current = search;
+    // Only after the check: a reload while a build finishes would drop the new app.
+    const stored = hydrate();
 
     const clearSearch = () => {
       // The effect runs again once the URL is clean; '' marks that run as handled.
