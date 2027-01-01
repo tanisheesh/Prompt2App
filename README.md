@@ -1,37 +1,41 @@
 <p align="center">
-  <img src="docs/logo.svg" width="64" height="64" alt="Prompt2App logo">
+  <img src="docs/assets/logo.svg" width="64" height="64" alt="Prompt2App logo">
 </p>
 
 <h1 align="center">Prompt2App</h1>
 
 <p align="center">
-  <strong>Turn plain English or spoken prompts into working, multi-version, zero-dependency HTML5 web apps in seconds — powered by Groq LPU.</strong>
+  <strong>Turn plain English or spoken prompts into working, versioned, single-file web apps in seconds, powered by Groq.</strong>
 </p>
 
 <p align="center">
-  <a href="https://prompt2app.tanisheesh.in">
-    <img src="https://img.shields.io/badge/live_demo-visit-10B981?style=flat-square" alt="Live Demo">
-  </a>
-  <a href="https://github.com/tanisheesh/Prompt2App/actions/workflows/ci.yml">
-    <img src="https://github.com/tanisheesh/Prompt2App/actions/workflows/ci.yml/badge.svg" alt="CI">
-  </a>
-  <a href="https://github.com/tanisheesh/Prompt2App/actions/workflows/codeql.yml">
-    <img src="https://github.com/tanisheesh/Prompt2App/actions/workflows/codeql.yml/badge.svg" alt="CodeQL">
-  </a>
-  <img src="https://img.shields.io/badge/Next.js-black?style=flat-square&logo=next.js" alt="Next.js">
+  <a href="https://prompt2app.tanisheesh.in"><strong>Live Demo</strong></a> ·
+  <a href="https://prompt2app.tanisheesh.in/api-docs">API Docs</a> ·
+  <a href="docs/ARCHITECTURE.md">Architecture</a> ·
+  <a href="docs/SETUP.md">Setup</a> ·
+  <a href="docs/DECISIONS.md">Decisions</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/tanisheesh/Prompt2App/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/tanisheesh/Prompt2App/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI" alt="CI"></a>
+  <a href="https://github.com/tanisheesh/Prompt2App/actions/workflows/codeql.yml"><img src="https://img.shields.io/github/actions/workflow/status/tanisheesh/Prompt2App/codeql.yml?branch=main&style=flat-square&logo=github&logoColor=white&label=CodeQL" alt="CodeQL"></a>
+  <img src="https://img.shields.io/badge/Next.js-000000?style=flat-square&logo=next.js&logoColor=white" alt="Next.js">
   <img src="https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript">
   <img src="https://img.shields.io/badge/React-61DAFB?style=flat-square&logo=react&logoColor=black" alt="React">
   <img src="https://img.shields.io/badge/Tailwind_CSS-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white" alt="Tailwind CSS">
   <img src="https://img.shields.io/badge/Groq-F55036?style=flat-square" alt="Groq">
   <img src="https://img.shields.io/badge/Vercel-000000?style=flat-square&logo=vercel&logoColor=white" alt="Vercel">
-  <img src="https://img.shields.io/badge/license-GPL--3.0-10B981?style=flat-square" alt="License">
+  <img src="https://img.shields.io/badge/License-GPL--3.0-10B981?style=flat-square" alt="License">
+  <a href="https://github.com/sponsors/tanisheesh"><img src="https://img.shields.io/badge/Sponsor-GitHub_Sponsors-EA4AAA?style=flat-square&logo=githubsponsors&logoColor=white" alt="Sponsor"></a>
+  <a href="https://buymeacoffee.com/tanisheesh"><img src="https://img.shields.io/badge/Buy_Me_a_Coffee-FFDD00?style=flat-square&logo=buymeacoffee&logoColor=black" alt="Buy Me a Coffee"></a>
+  <img src="https://komarev.com/ghpvc/?username=tanisheesh-Prompt2App&style=flat-square&color=06b6d4&label=views" alt="Views">
 </p>
 
 ---
 
 ## What is Prompt2App?
 
-Spinning up an interactive internal utility, analytics dashboard, calculator, or prototype usually requires project scaffolding, package installs, and hundreds of lines of boilerplate before you can test the idea. **Prompt2App** converts plain-English or spoken specifications into complete, runnable HTML5 applications streamed live from Groq LPU (`openai/gpt-oss-120b`, `qwen/qwen3.8-27b`, `openai/gpt-oss-20b`), renders them across desktop, tablet, and mobile frames in an isolated browser sandbox with version history (`v1`, `v2`, `v3`), and exports a single offline-ready `.html` file.
+Spinning up an interactive internal utility, analytics dashboard, calculator, or prototype usually requires project scaffolding, package installs, and hundreds of lines of boilerplate before you can test the idea. **Prompt2App** converts plain-English or spoken specifications into complete, runnable HTML5 applications streamed live from Groq LPU (`openai/gpt-oss-120b`, `qwen/qwen3.8-27b`, `openai/gpt-oss-20b`), renders them across desktop, tablet, and mobile frames in an isolated browser sandbox with version history (`v1`, `v2`, `v3`), and exports a single `.html` file with no build step.
 
 > **Live demo →** [https://prompt2app.tanisheesh.in](https://prompt2app.tanisheesh.in)
 
@@ -50,10 +54,12 @@ Spinning up an interactive internal utility, analytics dashboard, calculator, or
 
 | Metric | Value | Source |
 |---|---|---|
+| Automated tests | `76` unit and API tests · `64` Playwright runs across `4` screen sizes, with axe accessibility checks | `tests/` |
+| Rate limits per client IP | `10`/min generate · `20`/min enhance · `10`/min transcribe (per server instance) | `src/app/api/*/route.ts` |
 | Route execution caps | `60s` (`/api/generate`) · `30s` (`/api/enhance`, `/api/transcribe`) | `src/app/api/*/route.ts` |
-| Groq SDK timeout & retries | `55s` timeout · `maxRetries: 2` · 3-model fallback chain | `src/lib/groq.ts` |
-| Completion token caps | `32,768` (`GPT-OSS 120B/20B`) · `16,384` (`Qwen 3.8 27B`) · `600` (Enhance) | `src/lib/groq.ts`, `src/app/api/enhance/route.ts` |
-| Request & audio bounds | `12,000` chars prompt · `250,000` chars refine HTML · `300 B–15 MB` audio | `src/app/api/*/route.ts` |
+| Groq SDK timeout & retries | `55s` timeout · `maxRetries: 2` · 3-model fallback chain | `src/lib/groq.ts`, `src/lib/models.ts` |
+| Completion token caps | `32,768` (`GPT-OSS 120B/20B`) · `16,384` (`Qwen 3.8 27B`) · `600` (Enhance) | `src/lib/models.ts`, `src/app/api/enhance/route.ts` |
+| Request & audio bounds | `12,000` chars prompt · `250,000` chars refine HTML · `300 B–15 MB` audio | `src/lib/schemas.ts` |
 | Local snapshot capacity | Up to `25` projects · `15` versions/project with quota-safe pruning | `src/lib/storage.ts` |
 
 ---
@@ -62,10 +68,11 @@ Spinning up an interactive internal utility, analytics dashboard, calculator, or
 
 | Layer | Tech |
 |---|---|
-| Frontend | Next.js `16.4.6` (App Router, Turbopack) · React `19.3.1` · TypeScript `7.0.2` · Tailwind CSS `3.4.19` · Radix UI |
-| Backend API | Next.js Node.js Route Handlers (`ReadableStream`) · Zod `4.6.7` boundary validation |
-| AI & Speech | `groq-sdk` `1.6.0` · `openai/gpt-oss-120b` · `qwen/qwen3.8-27b` · `openai/gpt-oss-20b` · `whisper-large-v3-turbo` |
-| Infra & Security | Vercel · `vercel.json` security headers · GitHub Actions (CI, CodeQL, Gitleaks, Dependency Review, Renovate) |
+| Frontend | Next.js (App Router, Turbopack) · React · TypeScript · Tailwind CSS · Radix UI |
+| Backend | Next.js Route Handlers (`ReadableStream`) · Zod |
+| AI & Speech | Groq · GPT-OSS 120B · GPT-OSS 20B · Qwen 3.8 27B · Whisper Large V3 Turbo |
+| Testing | Vitest · Playwright · axe-core · Biome |
+| Infra & Security | Vercel · GitHub Actions (CI, CodeQL, Gitleaks, Dependency Review, Renovate) |
 
 ---
 
@@ -81,7 +88,7 @@ AI-generated scripts are untrusted JavaScript, so omitting `allow-same-origin` p
 `window.SpeechRecognition` is Chrome-bound and fails across Firefox, Safari, and many mobile webviews. Recording `audio/webm` / `audio/mp4` chunks via `MediaRecorder` and transcribing server-side makes voice dictation reliable across all modern browsers.
 
 **What would you do differently in the next iteration?**
-Add AST-verified incremental DOM/script patching so minor edits on large (`> 800` line) apps apply sub-second without full regeneration, add Upstash per-IP rate limiting on `/api/*`, and introduce Vitest + Playwright E2E/a11y checks.
+Add AST-verified incremental DOM/script patching so minor edits on large (`> 800` line) apps apply sub-second without full regeneration, and move the per-instance rate limiter to a shared store such as Upstash, so the limit holds across all server instances.
 
 ---
 
@@ -94,9 +101,10 @@ Add AST-verified incremental DOM/script patching so minor edits on large (`> 800
 | [Decisions](docs/DECISIONS.md) | Architecture Decision Records — comparison matrices, tradeoffs, and reversal triggers |
 | [Setup](docs/SETUP.md) | Local dev onboarding, env var matrix, verification commands, and troubleshooting |
 | [Deploy](docs/DEPLOY.md) | Vercel topology, custom domain wiring, smoke checks, rollback, and incident runbooks |
-| [Contributing](CONTRIBUTING.md) | Branching, emoji commit style, and PR checklist |
+| [Contributing](CONTRIBUTING.md) | Branching, PR gates, emoji commit style, and AI contribution rules |
 | [Changelog](CHANGELOG.md) | Release history mapped to commit history |
-| [Security](SECURITY.md) | Vulnerability reporting policy and security scope |
+| [Security](SECURITY.md) | Vulnerability reporting SLAs, automated controls, and Safe Harbor |
+| [Accessibility](ACCESSIBILITY.md) | WCAG AA target, test coverage, and barrier reporting |
 
 ---
 

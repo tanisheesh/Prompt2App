@@ -29,7 +29,7 @@ Building a quick interactive web tool — a SaaS revenue dashboard, Kanban board
 3. Persist conversational refinements as immutable version snapshots (`v1`, `v2`, `v3`...) in browser `localStorage` with zero-login friction and quota-safe pruning.
 4. Provide 1-click prompt expansion (`POST /api/enhance`) and cross-browser voice dictation (`POST /api/transcribe`).
 5. Run generated apps safely inside an opaque-origin `<iframe srcDoc>` with an injected `localStorage`/`sessionStorage` polyfill and 1-click **Fix error** AI recovery.
-6. Export standalone `.html` files that run offline in any modern browser without Node.js or build tooling.
+6. Export standalone `.html` files that run in any modern browser without Node.js or build tooling.
 
 ---
 
@@ -67,7 +67,7 @@ Building a quick interactive web tool — a SaaS revenue dashboard, Kanban board
 *As a builder iterating on a prototype, I want immutable snapshots, responsive frames, runtime error recovery, and standalone export.*
 - **Given** an active app version (`v1`), **When** I submit a follow-up edit, **Then** `currentCode` (`<= 250,000` chars) is refined into `v2` and persisted in `localStorage` (`prompt2app_projects_v2`).
 - **Given** generated JS calling `localStorage` or throwing an exception inside the sandboxed iframe, **When** rendered in `PreviewCanvas`, **Then** `injectSandboxRuntime()` supplies an in-memory `Storage` shim (preventing `SecurityError`) and surfaces runtime errors via `postMessage` with a 1-click **Fix error** action.
-- **Given** a generated app, **When** I click **Download HTML**, **Then** the un-shimmed clean HTML downloads as `<slug>-v<n>.html` for offline execution.
+- **Given** a generated app, **When** I click **Download HTML**, **Then** the un-shimmed clean HTML downloads as `<slug>-v<n>.html`.
 
 ---
 
@@ -87,7 +87,7 @@ Building a quick interactive web tool — a SaaS revenue dashboard, Kanban board
 - `cleanHtmlOutput()` removes `<think>...</think>` blocks and outer code fences while preserving inline JavaScript backtick template literals.
 
 ### 6.4 Studio Workbench & Local Persistence
-- Unified `WorkspaceToolbar` supports `Preview` / `Code` / `Split` tabs, `Desktop` (`100%`) / `Tablet` (`768px`) / `Mobile` (`390px`) frames, reload, open in new tab (`Blob` URL), fullscreen (`Esc` exit), copy, and `.html` download.
+- Unified `WorkspaceToolbar` supports `Preview` / `Code` / `Split` tabs, `Desktop` (`100%`) / `Tablet` (`768px`) / `Mobile` (`390px`) frames, reload, open in new tab (sandboxed frame in a `Blob` page), fullscreen (`Esc` exit), copy, and `.html` download.
 - `src/lib/storage.ts` caps persistence at `25` projects and `15` versions per project under `prompt2app_projects_v2`, pruning oldest projects/versions automatically when browser `localStorage` approaches its ~5 MB limit.
 
 ---
@@ -99,6 +99,7 @@ Building a quick interactive web tool — a SaaS revenue dashboard, Kanban board
 | Prompt `< 2` or `> 12,000` chars | Rejected at Zod boundary in `/api/generate` | `400 { error }` toast |
 | Refinement `currentCode > 250,000` chars | Rejected at Zod boundary before calling Groq | `400 { error }` toast |
 | Audio `< 300 B` or `> 15 MB` | Rejected in `/api/transcribe` before Groq Whisper | `400` or `413` toast |
+| More than `10` builds/recordings or `20` enhancements per minute from one IP | Rejected before calling Groq | `429` with `Retry-After`, toast |
 | Primary Groq model throttled / fails | Server cascades through `FALLBACK_MODELS`; returns `502` if all fail | `X-Model-Used` reflects fallback or `502` toast |
 | User clicks **Stop** or navigates away | `AbortController` cancels `fetch`; `req.signal` aborts Groq stream | `499`; previous snapshot untouched |
 | Generated app touches `localStorage` | Injected shim provides in-memory `Storage` inside opaque origin | App works in preview; real `localStorage` after download |
@@ -114,7 +115,7 @@ Building a quick interactive web tool — a SaaS revenue dashboard, Kanban board
 - **Security:** `GROQ_API_KEY` read strictly server-side; preview `<iframe>` omits `allow-same-origin` and `allow-top-navigation`; `vercel.json` sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Strict-Transport-Security`, and `Permissions-Policy: camera=(), microphone=(self), geolocation=()`.
 - **Cost & Spend Ceiling:** Hard input caps (`12,000` prompt / `250,000` refine context / `15 MB` audio), `max_completion_tokens` caps (`32,768` / `16,384` / `600`), and upstream stream abort on client disconnect.
 - **Reliability:** Multi-model fallback loop on `/api/generate` and `/api/enhance`, quota-safe `localStorage` pruning, and self-healing iframe runtime bridge.
-- **Accessibility:** Semantic `<button>` / `<main>` / `<aside>` landmarks, `aria-label` controls, `Esc` fullscreen exit, and WCAG AA obsidian contrast (`#0C0C0E` / `#F5F5F5`).
+- **Accessibility:** WCAG 2.1 AA target, checked with axe in CI (see [ACCESSIBILITY.md](../ACCESSIBILITY.md)). Semantic `<button>` / `<main>` / `<aside>` landmarks, `aria-label` controls, `Esc` fullscreen exit, and WCAG AA obsidian contrast (`#0C0C0E` / `#F5F5F5`).
 
 ---
 
@@ -136,7 +137,7 @@ Building a quick interactive web tool — a SaaS revenue dashboard, Kanban board
 |---|---|---|
 | End-to-end build duration | `1.5–5s` typical single-file build | Measured in Studio `performance.now()` (`durationMs`, `tokensPerSec`) |
 | Sandbox storage compatibility | `0` uncaught `SecurityError` crashes on `localStorage` | Verified via `injectSandboxRuntime()` memory shim |
-| Type & build integrity | `0` TypeScript or production build errors | `pnpm run typecheck && pnpm run build` in GitHub Actions CI |
+| Type & build integrity | `0` TypeScript or production build errors | `lint`, `typecheck`, `test`, `build` and `test:e2e` in GitHub Actions CI |
 | Static security hygiene | `0` high/critical CodeQL or Gitleaks findings | `codeql.yml`, `secret-scan.yml`, `dependency-review.yml` |
 
 ---
@@ -145,18 +146,16 @@ Building a quick interactive web tool — a SaaS revenue dashboard, Kanban board
 
 | Item | Impact | Mitigation / Status |
 |---|---|---|
-| **Unauthenticated public API cost / rate-limit spikes** | High | Hard Zod bounds + 3-model fallback + client abort propagation; per-IP Upstash rate limiting planned next |
-| **Groq model deprecation or quota exhaustion** | Medium | Centralized `GROQ_MODELS` catalog and `FALLBACK_MODELS` list in `src/lib/groq.ts` |
+| **Unauthenticated public API cost / rate-limit spikes** | High | Hard Zod bounds + per-IP limits on each server instance + client abort propagation; a shared limiter (Upstash) is planned next |
+| **Groq model deprecation or quota exhaustion** | Medium | Centralized `GROQ_MODELS` catalog and `FALLBACK_MODELS` list in `src/lib/models.ts` |
 | **Offline CDN dependency inside exported HTML** | Low | Exported HTML references Tailwind/Chart.js/Lucide CDNs (runs offline once browser-cached; future inline bundle option open) |
-| **Large single-file component files (`> 300` lines)** | Low | Existing `page.tsx`, `studio/page.tsx`, and `workspace-toolbar.tsx` work cleanly today; refactor incrementally into smaller modules |
 
 ---
 
 ## 12. v2+ Candidates
 
 - **Incremental AST/DOM diff patching** — Apply targeted updates on large (`> 800` line) apps in under 1 second without re-streaming the full document.
-- **Per-IP sliding-window rate limiting** — Protect `/api/generate`, `/api/enhance`, and `/api/transcribe` with Upstash Ratelimit.
-- **Automated unit & Playwright E2E/a11y suite** — Cover `cleanHtmlOutput`, `injectSandboxRuntime`, `storage.ts`, API route validation, and viewport/accessibility regressions in CI.
+- **Shared rate limiting** — Replace the in-memory per-instance limiter with Upstash Ratelimit, so the limit holds across all server instances.
 - **Image-to-App vision input & read-only share links** — Optional wireframe screenshot input and content-addressed read-only snapshots.
 
 ---

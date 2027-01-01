@@ -2,16 +2,50 @@
 
 All notable changes to **Prompt2App** are documented here.
 
+This format is based on [Keep a Changelog](https://keepachangelog.com). From the release after `2.0.0` on, versions have two numbers: `MAJOR.MINOR`.
+
 ---
 
 ## [Unreleased]
 
+### ✨ Added
+- Privacy policy, terms of use, and clear pages for missing pages and unexpected errors
+- Footer with a live service status, support links and credits
+- Public API reference at `/api-docs`, with the OpenAPI file at `/api/openapi.json` and a health check at `/api/health`
+- `/llms.txt`, IndexNow support, and crawler rules for AI search
+- Confirmation step before "Clear all" deletes your saved apps
+- Unit, API and browser tests with accessibility checks
+
+### 🎊 Improved
+- Home page text, including all answers in the FAQ, is now part of the delivered HTML
+- Voice input now says whether the microphone is blocked, missing or failed to start
+- Controls and status messages have proper names for screen readers
+- The Groq SDK is no longer pulled into browser code
+
+### 🐛 Fixed
+- "Copied" only shows when the copy really worked
+- The first build of an app is labelled v1 instead of v2 while it runs
+- App titles keep their first letters when a prompt starts with words like "make animals"
+- Preview storage and error reporting work for generated pages that have a `<header>` but no `<head>`
+- One damaged saved version can no longer break the Studio
+- `/studio` has its own canonical address instead of pointing to the home page
+- Weekly Renovate runs work again (the workflow used an action version that does not exist)
+
 ### 🔒 Security
+- "Open in new tab" now runs generated apps in a sandbox. Before, they ran with the access rights of the site and could read saved projects
+- The Studio only accepts error messages that come from its own preview frame
+- Request input no longer reaches server logs, and provider error details are no longer shown to visitors
+- Per-IP rate limits on all AI endpoints
+- Removed vulnerable `glob`, `minimatch` and `@isaacs/nonrecursive-glob-match` packages from the build tools
 - Added `vercel.json` HTTP security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Strict-Transport-Security`, and `Permissions-Policy` scoped to `microphone=(self)`)
 - Added CodeQL SAST scanning, Gitleaks secret scanning, and PR dependency review gates in GitHub Actions
 - Cleared placeholder dummy token in `.env.example` and expanded `.gitignore` coverage for `.env` variants and `brag-output/`
 
+### 👆 Dependencies
+- Updated Next.js, TypeScript, Radix UI, Lucide and other packages to their current versions
+
 ### 📚 Docs
+- Added `ACCESSIBILITY.md` and updated all docs to match the code
 - Added runtime `AGENTS.md` contract and upgraded `README.md`, `PRD.md`, `ARCHITECTURE.md`, `DECISIONS.md`, `SETUP.md`, and `DEPLOY.md` to v2 engineering standards with Mermaid diagrams, API contracts, and scale ceilings
 
 ---

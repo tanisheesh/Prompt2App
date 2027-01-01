@@ -34,7 +34,7 @@
 | Permissive `sandbox="allow-scripts allow-same-origin"` | Vulnerable to host storage/DOM theft | Native `localStorage` | Low | ❌ Rejected |
 | Wildcard preview subdomain (`*.preview.tanisheesh.in`) | Strong origin isolation | Native `localStorage` | High (wildcard DNS, TLS, edge routing) | ❌ Rejected |
 
-**Decision & Reason:** Keep `allow-same-origin` and `allow-top-navigation` omitted on `<iframe srcDoc>` in `PreviewCanvas`, and inject `injectSandboxRuntime()` into `<head>` during preview only. The shim installs an in-memory `Storage` polyfill whenever native `localStorage` throws, guards empty `href="#"` navigation, and reports uncaught errors back via instance-scoped `postMessage`, while exported `.html` files stay untouched.
+**Decision & Reason:** Keep `allow-same-origin` and `allow-top-navigation` omitted on `<iframe srcDoc>` in `PreviewCanvas`, and inject `injectSandboxRuntime()` into `<head>` during preview only. The shim installs an in-memory `Storage` polyfill whenever native `localStorage` throws, guards empty `href="#"` navigation, and reports uncaught errors back via instance-scoped `postMessage`, while exported `.html` files stay untouched. "Open in new tab" uses the same sandbox inside a wrapper page, because a `blob:` URL would otherwise give generated code the origin of the site.
 
 **Tradeoff Accepted:** State inside the Studio preview resets on preview reload (`reloadKey`), whereas downloaded standalone `.html` files persist data across browser restarts.
 
@@ -100,11 +100,30 @@
 
 ---
 
+## ADR-06 — In-Memory Per-IP Rate Limit over a Hosted Store
+
+**Context:** All AI routes are public and share one `GROQ_API_KEY`. Without a limit, a single client could use up the quota for everyone.
+
+### Options Considered
+
+| Option | Limit Accuracy | New Service / Secret | Added Latency | Verdict |
+|---|---|---|---|---|
+| **Fixed window in process memory (`src/lib/rate-limit.ts`)** | Per server instance | None | None | ✅ **Chosen** |
+| Upstash Redis | Global | Redis account + token | One network call per request | ❌ Deferred |
+| No limit | — | None | None | ❌ Rejected |
+
+**Decision & Reason:** Count requests per client IP in one-minute windows (`10` generate, `20` enhance, `10` transcribe) and answer `429` with `Retry-After` before Groq is called. It needs no account, stores IP addresses only in memory, and keeps the server stateless.
+
+**Tradeoff Accepted:** Instances do not share counts and a restart clears them, so the real limit can be higher under load. People behind one shared IP address share one limit.
+
+**Reversal Trigger:** Move to a shared store when Groq quota still runs out because of single clients.
+
+---
+
 ## What I'd Do Differently Next
 
 - **Incremental AST/DOM diff patching for edits** — Follow-up refinements currently regenerate the complete HTML file; sending targeted patches on apps `> 800` lines would drop edit latency below 1 second.
-- **Upstash per-IP rate limiting on `/api/*`** — Add sliding-window protection before scaling traffic so heavy users cannot exhaust shared Groq TPM/RPM quotas.
-- **Automated unit + Playwright E2E/a11y test suite** — Add Vitest tests for `cleanHtmlOutput`, `injectSandboxRuntime`, `storage.ts`, and API Zod validation plus Playwright checks across `390px` / `1280px`.
+- **Shared rate limit store** — Replace the per-instance limiter (ADR-06) with Upstash before scaling traffic.
 
 ---
 

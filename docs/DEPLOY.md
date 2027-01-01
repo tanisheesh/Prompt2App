@@ -10,7 +10,7 @@ For local development, see [SETUP.md](SETUP.md).
 
 | Component | Host / Service | Region & Runtime | Configured Limits / Quotas |
 |---|---|---|---|
-| Web App (`/` & `/studio`) | Vercel | Node.js `22.x` · Next.js `16.4.6` App Router | Static prerender + dynamic Studio; edge security headers via `vercel.json` |
+| Web App (`/` & `/studio`) | Vercel | Node.js `22.x` · Next.js App Router | Static prerender + dynamic Studio; edge security headers via `vercel.json` |
 | Streaming AI Routes (`/api/*`) | Vercel Functions | Node.js runtime (`src/app/api/*/route.ts`) | `maxDuration = 60` (`/api/generate`), `30` (`/api/enhance`, `/api/transcribe`) |
 | LLM & Speech Inference | Groq Cloud API | HTTPS (`api.groq.com`) | `55s` SDK timeout · `maxRetries: 2` · 3-model fallback chain |
 | Client Workspace Persistence | Browser `localStorage` | End-user device | `0` server storage; `25` projects × `15` versions client-side |
@@ -25,6 +25,7 @@ Configure secrets in the Vercel Project Dashboard (encrypted at rest; never comm
 | Variable | Required | Host Location | Rotation / Sensitivity |
 |---|---|---|---|
 | `GROQ_API_KEY` | ✅ | Vercel → Project → Settings → Environment Variables (`Production` & `Preview`) | High — server-only (`src/lib/groq.ts`), never `NEXT_PUBLIC_` |
+| `INDEXNOW_KEY` | ❌ | Vercel (`Production`) and the GitHub repo variable of the same name | Low — public by design, served at `/indexnow-key.txt` |
 
 > Changing an env var does **not** update running deployments — trigger a redeploy after editing environment variables.
 
@@ -70,7 +71,8 @@ GROQ_API_KEY=<your_key> pnpm start
 Run immediately after production deploys:
 
 ```bash
-# 1. Verify landing page and Studio return HTTP 200
+# 1. Health check, landing page and Studio return HTTP 200
+curl -fsS https://prompt2app.tanisheesh.in/api/health
 curl -fsS -o /dev/null -w "/ -> %{http_code}\n" https://prompt2app.tanisheesh.in/
 curl -fsS -o /dev/null -w "/studio -> %{http_code}\n" https://prompt2app.tanisheesh.in/studio
 
@@ -106,6 +108,7 @@ curl -s -o /dev/null -w "POST /api/generate invalid -> %{http_code}\n" \
 | Incident | Immediate Action |
 |---|---|
 | **Groq `429` / `503` spike** | Verify fallback cascade in Vercel logs (`/api/generate` cycles `gpt-oss-120b` → `gpt-oss-20b` → `qwen3.8-27b`); check Groq status/tier quota or rotate key |
+| **One client floods the API** | Each server instance limits an IP to `10` builds per minute; for more, block the IP or add a rate limit rule in the Vercel Firewall |
 | **Voice dictation blocked in browser** | Inspect `Permissions-Policy` response header on `/` and `/studio`; ensure `microphone=(self)` (never `microphone=()`) is active in `vercel.json` |
 | **Suspected `GROQ_API_KEY` leak** | Revoke leaked key at `console.groq.com/keys` → update `GROQ_API_KEY` in Vercel Env Vars → trigger redeploy → verify Gitleaks + Secret Scanning clear |
 | **Client `localStorage` error reports** | Inspect `src/lib/sandbox.ts` polyfill or `src/lib/storage.ts` quota pruning; clear corrupted `prompt2app_projects_v2` in DevTools if local |
@@ -114,8 +117,9 @@ curl -s -o /dev/null -w "POST /api/generate invalid -> %{http_code}\n" \
 
 ## 8. Monitoring & Automated Maintenance
 
-- **Logs:** Vercel → Project → Logs (inspect `/api/generate`, `/api/enhance`, `/api/transcribe` durations, fallback warnings, and errors).
-- **Automated Hygiene:** Renovate (`Yantra [bot]`), CodeQL, Gitleaks Secret Scan, Dependency Review, PR Labeler, and weekly Maintenance Report run via `.github/workflows/`.
+- **Logs:** Vercel → Project → Logs (inspect `/api/generate`, `/api/enhance`, `/api/transcribe` durations, and `API request failed` entries).
+- **Health:** `GET /api/health` answers `503` if `GROQ_API_KEY` is missing. It does not call Groq.
+- **Automated Hygiene:** Renovate (`Yantra [bot]`), CodeQL, Gitleaks Secret Scan, Dependency Review, PR Labeler, weekly Maintenance Report, and search indexing (`seo-ping.yml`, active once `INDEXNOW_KEY` is set) run via `.github/workflows/`.
 
 ---
 
