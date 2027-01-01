@@ -18,7 +18,7 @@ export function generateId(): string {
 export function deriveProjectTitle(prompt: string): string {
   const cleaned = prompt
     .replace(
-      /^(build|create|make|design|develop|generate)\s+(a|an|the)?\s*/i,
+      /^(?:build|create|make|design|develop|generate)\s+(?:(?:a|an|the)\s+)?/i,
       ''
     )
     .replace(/\s+/g, ' ')
@@ -40,7 +40,7 @@ function isValidProjectItem(item: unknown): item is ProjectItem {
     typeof candidate.title === 'string' &&
     Array.isArray(candidate.versions) &&
     candidate.versions.length > 0 &&
-    typeof candidate.versions[0]?.code === 'string'
+    candidate.versions.every((version) => typeof version?.code === 'string')
   );
 }
 
@@ -75,7 +75,7 @@ export function saveProjects(projects: ProjectItem[]): void {
       return;
     } catch {
       if (candidate.length === 1) {
-        // Last resort: keep only the latest version of the active project
+        // Last resort: keep only the newest two versions of the newest project
         candidate = [
           {
             ...candidate[0],
@@ -99,7 +99,7 @@ export function saveProjects(projects: ProjectItem[]): void {
   try {
     window.localStorage.setItem(STORAGE_KEY_PROJECTS, '[]');
   } catch {
-    // Ignore
+    // Storage is unavailable, so there is nothing left to clear
   }
 }
 

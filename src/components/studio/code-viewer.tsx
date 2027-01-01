@@ -1,17 +1,17 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Copy, Check, Search, X } from 'lucide-react';
+import { Check, Copy, Search, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
 
 interface CodeViewerProps {
   code: string;
   isGenerating: boolean;
-  onCopy: () => void;
 }
 
-export function CodeViewer({ code, isGenerating, onCopy }: CodeViewerProps) {
+export function CodeViewer({ code, isGenerating }: CodeViewerProps) {
   const [searchQuery, setSearchQuery] = useState('');
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopyToClipboard();
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -38,20 +38,14 @@ export function CodeViewer({ code, isGenerating, onCopy }: CodeViewerProps) {
     return matches;
   }, [lines, searchQuery]);
 
-  const handleCopy = () => {
-    onCopy();
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
-  };
-
   return (
     <div className="flex h-full w-full min-h-0 flex-col bg-[#09090B] text-zinc-200">
       {/* File Header + Responsive Search */}
       <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-zinc-800/80 bg-[#111114] px-3 font-code text-[11px]">
         <div className="flex items-center gap-2 text-zinc-400 tabular-nums min-w-0">
           <span className="text-zinc-200 truncate">index.html</span>
-          <span className="hidden xs:inline">·</span>
-          <span className="hidden xs:inline">{lines.length}L</span>
+          <span className="hidden sm:inline">·</span>
+          <span className="hidden sm:inline">{lines.length}L</span>
           <span>·</span>
           <span>{sizeKb} KB</span>
         </div>
@@ -65,7 +59,7 @@ export function CodeViewer({ code, isGenerating, onCopy }: CodeViewerProps) {
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Filter..."
               aria-label="Filter source code lines"
-              className="h-6 w-full rounded border border-zinc-800 bg-[#09090B] pl-6 pr-6 font-code text-[11px] text-zinc-200 placeholder:text-zinc-600 focus:border-zinc-600 focus:outline-none"
+              className="h-6 w-full rounded border border-zinc-800 bg-[#09090B] pl-6 pr-6 font-code text-[11px] text-zinc-200 placeholder:text-zinc-400 focus:border-zinc-600 focus:outline-none"
             />
             {searchQuery && (
               <button
@@ -81,8 +75,10 @@ export function CodeViewer({ code, isGenerating, onCopy }: CodeViewerProps) {
 
           <button
             type="button"
-            onClick={handleCopy}
-            className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded border border-zinc-800 bg-zinc-900 px-2 font-code text-[11px] text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors"
+            onClick={() => copy(code)}
+            disabled={!code}
+            aria-label={copied ? 'Copied' : 'Copy source code'}
+            className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded border border-zinc-800 bg-zinc-900 px-2 font-code text-[11px] text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors disabled:opacity-40"
           >
             {copied ? (
               <Check className="h-3 w-3 text-emerald-400" />
@@ -101,8 +97,12 @@ export function CodeViewer({ code, isGenerating, onCopy }: CodeViewerProps) {
         ref={scrollContainerRef}
         className="flex-1 min-h-0 overflow-auto p-3 font-code text-xs leading-[1.6]"
       >
-        {filteredLines.length === 0 ? (
-          <p className="py-8 text-center font-code text-xs text-zinc-500">
+        {!code ? (
+          <p className="py-8 text-center font-code text-xs text-zinc-400">
+            {isGenerating ? 'Waiting for the first lines...' : 'No code yet.'}
+          </p>
+        ) : filteredLines.length === 0 ? (
+          <p className="py-8 text-center font-code text-xs text-zinc-400">
             No matching lines for &ldquo;{searchQuery}&rdquo;
           </p>
         ) : (
@@ -113,7 +113,7 @@ export function CodeViewer({ code, isGenerating, onCopy }: CodeViewerProps) {
                   key={lineNumber}
                   className="hover:bg-zinc-900/60 transition-colors"
                 >
-                  <td className="select-none pr-4 text-right font-code text-[11px] text-zinc-600 w-10 align-top tabular-nums">
+                  <td className="select-none pr-4 text-right font-code text-[11px] text-zinc-500 w-10 align-top tabular-nums">
                     {lineNumber}
                   </td>
                   <td className="whitespace-pre-wrap break-all font-code text-zinc-300">

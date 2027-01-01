@@ -1,3 +1,16 @@
+import type { RuntimeErrorItem } from './types';
+
+/**
+ * Permissions for every frame that runs generated code. Never add
+ * `allow-same-origin` or `allow-top-navigation`: the opaque origin is what keeps
+ * generated scripts away from this site's storage, cookies and DOM.
+ */
+export const SANDBOX_PERMISSIONS =
+  'allow-scripts allow-forms allow-popups allow-modals allow-downloads';
+
+const RUNTIME_ERROR_TYPE = 'PROMPT2APP_RUNTIME_ERROR';
+const MAX_ERROR_MESSAGE_LENGTH = 500;
+
 /**
  * Injects a safe storage polyfill, link/navigation guard, and runtime error bridge
  * into the generated HTML before it renders inside the sandboxed <iframe srcDoc>.
@@ -6,9 +19,9 @@ export function injectSandboxRuntime(
   rawHtml: string,
   instanceId = 'default'
 ): string {
-  if (!rawHtml || !rawHtml.trim()) return '';
+  if (!rawHtml?.trim()) return '';
 
-  const safeId = JSON.stringify(instanceId);
+  const safeId = JSON.stringify(instanceId).replace(/</g, '\\u003c');
 
   const bridgeStyle = `<style data-prompt2app-scrollbars="true">
 html{color-scheme:dark;}
@@ -66,7 +79,9 @@ html{color-scheme:dark;}
         configurable: true,
         writable: true
       });
-    } catch (_) {}
+    } catch (_) {
+      // The app then runs without storage, as it would in a private window.
+    }
   }
 
   // 2. Prevent accidental empty href="" or external link navigation from blanking the preview iframe
@@ -88,7 +103,7 @@ html{color-scheme:dark;}
   function reportError(message, line, column) {
     try {
       window.parent.postMessage({
-        type: 'PROMPT2APP_RUNTIME_ERROR',
+        type: '${RUNTIME_ERROR_TYPE}',
         instanceId: INSTANCE_ID,
         payload: {
           message: String(message || 'Unknown runtime error'),
@@ -97,7 +112,9 @@ html{color-scheme:dark;}
           timestamp: Date.now()
         }
       }, '*');
-    } catch (_) {}
+    } catch (_) {
+      // Reporting is best effort and must never break the generated app.
+    }
   }
 
   window.addEventListener('error', function(event) {
@@ -116,14 +133,81 @@ html{color-scheme:dark;}
 })();
 </script>`;
 
-  if (/<head[^>]*>/i.test(rawHtml)) {
-    return rawHtml.replace(/<head[^>]*>/i, (match) => `${match}\n${bridgeScript}`);
+  // `<head` must be followed by a space or `>`, otherwise `<header>` matches too.
+  const headTag = /<head(?:\s[^>]*)?>/i;
+  if (headTag.test(rawHtml)) {
+    return rawHtml.replace(headTag, (match) => `${match}\n${bridgeScript}`);
   }
-  if (/<html[^>]*>/i.test(rawHtml)) {
+  const htmlTag = /<html(?:\s[^>]*)?>/i;
+  if (htmlTag.test(rawHtml)) {
     return rawHtml.replace(
-      /<html[^>]*>/i,
+      htmlTag,
       (match) => `${match}\n<head>${bridgeScript}</head>`
     );
   }
   return `${bridgeScript}\n${rawHtml}`;
+}
+
+function toPosition(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? value
+    : undefined;
+}
+
+/**
+ * Validates a message sent by the error bridge. Generated code can post anything,
+ * so every field is checked and the text is bounded before the UI uses it.
+ */
+export function parseRuntimeErrorMessage(
+  data: unknown,
+  instanceId: string
+): RuntimeErrorItem | null {
+  if (typeof data !== 'object' || data === null) return null;
+  const message = data as Record<string, unknown>;
+  if (message.type !== RUNTIME_ERROR_TYPE) return null;
+  if (message.instanceId !== instanceId) return null;
+  if (typeof message.payload !== 'object' || message.payload === null) {
+    return null;
+  }
+
+  const payload = message.payload as Record<string, unknown>;
+  if (typeof payload.message !== 'string' || !payload.message.trim()) {
+    return null;
+  }
+
+  return {
+    message: payload.message.slice(0, MAX_ERROR_MESSAGE_LENGTH),
+    line: toPosition(payload.line),
+    column: toPosition(payload.column),
+    timestamp: toPosition(payload.timestamp) ?? Date.now(),
+  };
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+/**
+ * Wraps a generated app in a page that only holds a sandboxed frame. A `blob:`
+ * URL inherits this site's origin, so opening the generated HTML directly would
+ * let its scripts read saved projects.
+ */
+export function buildIsolatedPreviewPage(html: string, title: string): string {
+  const safeTitle = escapeHtml(title);
+  const srcDoc = escapeHtml(injectSandboxRuntime(html, 'standalone'));
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${safeTitle}</title>
+<style>html,body{margin:0;height:100%;background:#0c0c0e}iframe{display:block;width:100%;height:100%;border:0}</style>
+</head>
+<body><iframe title="${safeTitle}" sandbox="${SANDBOX_PERMISSIONS}" srcdoc="${srcDoc}"></iframe></body>
+</html>`;
 }

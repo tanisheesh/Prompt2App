@@ -1,35 +1,28 @@
 'use client';
 
-import React, { useState } from 'react';
-import Link from 'next/link';
 import {
-  Monitor,
-  Tablet,
-  Smartphone,
-  RotateCw,
-  ExternalLink,
-  Copy,
   Check,
+  Copy,
   Download,
+  ExternalLink,
+  FolderOpen,
+  Loader2,
   Maximize2,
+  MessageSquare,
   Minimize2,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
-  FolderOpen,
-  Loader2,
-  MessageSquare,
-  ChevronDown,
+  RotateCw,
 } from 'lucide-react';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import Link from 'next/link';
 import { BrandLogo } from '@/components/brand-logo';
-import { GROQ_MODELS, getModelConfig } from '@/lib/groq';
+import { IconButton } from '@/components/ui/icon-button';
+import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
 import type { GroqModelId, ViewportMode, WorkspaceTab } from '@/lib/types';
+import { ModelPicker } from './model-picker';
+import { WorkspaceMobileBar } from './workspace-mobile-bar';
+import { TabSwitcher, ViewportSwitcher } from './workspace-switchers';
 
 interface WorkspaceToolbarProps {
   projectTitle: string;
@@ -54,8 +47,10 @@ interface WorkspaceToolbarProps {
   onReloadPreview: () => void;
   onOpenNewTab: () => void;
   onDownloadHtml: () => void;
-  onCopyCode: () => void;
 }
+
+const outlineButtonClass =
+  'h-7 shrink-0 items-center rounded-lg border border-border bg-card text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground';
 
 export function WorkspaceToolbar({
   projectTitle,
@@ -80,132 +75,78 @@ export function WorkspaceToolbar({
   onReloadPreview,
   onOpenNewTab,
   onDownloadHtml,
-  onCopyCode,
 }: WorkspaceToolbarProps) {
-  const [copied, setCopied] = useState(false);
-  const activeModel = getModelConfig(selectedModel);
-
-  const handleCopy = () => {
-    onCopyCode();
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
-  };
+  const { copied, copy } = useCopyToClipboard();
+  const isReady = Boolean(code) && !isGenerating;
 
   return (
-    <header className="flex flex-col shrink-0 border-b border-border bg-background">
-      {/* Primary Row */}
+    <header className="flex shrink-0 flex-col border-b border-border bg-background">
       <div className="flex h-12 w-full items-center justify-between gap-2 px-2.5 sm:px-3">
-        {/* LEFT: Sidebar / Mobile Chat Toggle + Brand + App Name + Model + New */}
-        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
           {!isFullscreen && (
             <>
-              <button
-                type="button"
+              <IconButton
+                label={sidebarOpen ? 'Hide chat panel' : 'Show chat panel'}
                 onClick={onToggleSidebar}
-                className="hidden lg:inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
-                title={sidebarOpen ? 'Hide chat panel' : 'Show chat panel'}
-                aria-label={sidebarOpen ? 'Hide chat panel' : 'Show chat panel'}
+                className="hidden lg:inline-flex"
               >
                 {sidebarOpen ? (
                   <PanelLeftClose className="h-4 w-4" />
                 ) : (
                   <PanelLeftOpen className="h-4 w-4" />
                 )}
-              </button>
-
-              <button
-                type="button"
+              </IconButton>
+              <IconButton
+                label="Open versions and chat panel"
                 onClick={onOpenMobileDrawer}
-                className="inline-flex lg:hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-foreground hover:bg-secondary transition-colors"
-                title="Versions & Edits"
-                aria-label="Open versions and chat panel"
+                className="border border-border bg-card text-foreground lg:hidden"
               >
                 <MessageSquare className="h-3.5 w-3.5" />
-              </button>
+              </IconButton>
             </>
           )}
 
           <Link
             href="/"
-            className="shrink-0 focus:outline-none"
-            title="Back to Landing Page"
+            className="shrink-0 rounded-lg"
+            aria-label="Prompt2App home"
+            title="Back to home page"
           >
             <BrandLogo size="sm" showText={false} />
           </Link>
 
-          <div className="flex items-center gap-1.5 min-w-0">
-            <span className="truncate text-xs sm:text-sm font-medium text-foreground max-w-[100px] sm:max-w-[180px]">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <h1 className="max-w-[100px] truncate text-xs font-medium text-foreground sm:max-w-[180px] sm:text-sm">
               {projectTitle}
-            </span>
-            <span className="shrink-0 rounded-md bg-secondary px-1.5 py-0.5 font-code text-[10px] sm:text-[11px] font-medium text-muted-foreground">
+            </h1>
+            <span className="shrink-0 rounded-md bg-secondary px-1.5 py-0.5 font-code text-[10px] font-medium text-muted-foreground sm:text-[11px]">
               v{versionNumber}
             </span>
           </div>
 
-          {/* Model Switcher inside Workbench */}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild disabled={isGenerating}>
-              <button
-                type="button"
-                disabled={isGenerating}
-                className="hidden xl:inline-flex h-7 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors disabled:opacity-50"
-                title="Switch AI model for follow-up edits"
-              >
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0" />
-                <span>{activeModel.name}</span>
-                <ChevronDown className="h-3 w-3 shrink-0" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="start"
-              sideOffset={6}
-              className="w-[250px] rounded-xl p-1.5"
-            >
-              {GROQ_MODELS.map((m) => {
-                const isSelected = m.id === selectedModel;
-                return (
-                  <DropdownMenuItem
-                    key={m.id}
-                    onClick={() => onModelChange(m.id)}
-                    className="flex cursor-pointer items-start justify-between gap-3 rounded-lg px-2.5 py-2"
-                  >
-                    <div className="flex flex-col gap-0.5">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-semibold text-foreground">
-                          {m.name}
-                        </span>
-                        <span className="rounded bg-secondary px-1.5 py-0.5 font-code text-[10px] text-muted-foreground">
-                          {m.speed}
-                        </span>
-                      </div>
-                      <span className="text-[11px] text-muted-foreground">
-                        {m.badge}
-                      </span>
-                    </div>
-                    {isSelected && (
-                      <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-500" />
-                    )}
-                  </DropdownMenuItem>
-                );
-              })}
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <ModelPicker
+            selectedModel={selectedModel}
+            onModelChange={onModelChange}
+            disabled={isGenerating}
+            className="hidden h-7 bg-card px-2.5 text-muted-foreground hover:text-foreground xl:inline-flex"
+          />
 
           <button
             type="button"
             onClick={onNewProject}
-            className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border border-border bg-card px-2 text-xs font-medium text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
+            className={`inline-flex gap-1 px-2 ${outlineButtonClass}`}
             title="Start a new app"
+            aria-label="Start a new app"
           >
             <Plus className="h-3.5 w-3.5" />
-            <span className="hidden md:inline">New</span>
+            <span className="hidden lg:inline">New</span>
           </button>
 
           {savedProjectsCount > 0 && (
             <button
               type="button"
               onClick={onOpenProjectsModal}
-              className="hidden 2xl:inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
+              className={`hidden gap-1.5 px-2.5 2xl:inline-flex ${outlineButtonClass}`}
             >
               <FolderOpen className="h-3.5 w-3.5" />
               <span>My Apps ({savedProjectsCount})</span>
@@ -213,93 +154,16 @@ export function WorkspaceToolbar({
           )}
         </div>
 
-        {/* CENTER: Preview/Code/Split + Viewport Switcher (md+) */}
-        <div className="hidden md:flex items-center gap-2">
-          <div className="inline-flex h-8 items-center rounded-lg border border-border bg-secondary/50 p-0.5 text-xs">
-            <button
-              type="button"
-              onClick={() => onTabChange('preview')}
-              className={`rounded-md px-3 py-1 font-medium transition-colors ${
-                activeTab === 'preview'
-                  ? 'bg-background text-foreground shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              Preview
-            </button>
-            <button
-              type="button"
-              onClick={() => onTabChange('code')}
-              className={`rounded-md px-3 py-1 font-medium transition-colors ${
-                activeTab === 'code'
-                  ? 'bg-background text-foreground shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              Code
-            </button>
-            <button
-              type="button"
-              onClick={() => onTabChange('split')}
-              className={`hidden lg:inline-block rounded-md px-3 py-1 font-medium transition-colors ${
-                activeTab === 'split'
-                  ? 'bg-background text-foreground shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              Split
-            </button>
-          </div>
-
+        <div className="hidden items-center gap-2 md:flex">
+          <TabSwitcher value={activeTab} onChange={onTabChange} />
           {activeTab !== 'code' && (
-            <div className="inline-flex h-8 items-center rounded-lg border border-border bg-secondary/50 p-0.5 text-xs">
-              <button
-                type="button"
-                onClick={() => onViewportChange('desktop')}
-                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition-colors ${
-                  viewport === 'desktop'
-                    ? 'bg-background text-foreground shadow-sm'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-                title="Desktop full width"
-              >
-                <Monitor className="h-3.5 w-3.5" />
-                <span className="hidden xl:inline">Desktop</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onViewportChange('tablet')}
-                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition-colors ${
-                  viewport === 'tablet'
-                    ? 'bg-background text-foreground shadow-sm'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-                title="Tablet (768px)"
-              >
-                <Tablet className="h-3.5 w-3.5" />
-                <span className="hidden xl:inline">Tablet</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onViewportChange('mobile')}
-                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition-colors ${
-                  viewport === 'mobile'
-                    ? 'bg-background text-foreground shadow-sm'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-                title="Mobile (390px)"
-              >
-                <Smartphone className="h-3.5 w-3.5" />
-                <span className="hidden xl:inline">Mobile</span>
-              </button>
-            </div>
+            <ViewportSwitcher value={viewport} onChange={onViewportChange} />
           )}
         </div>
 
-        {/* RIGHT: Actions */}
         <div className="flex items-center gap-1">
           {isGenerating && (
-            <span className="hidden 2xl:inline-flex items-center gap-1.5 mr-2 text-xs text-muted-foreground tabular-nums">
+            <span className="mr-2 hidden items-center gap-1.5 text-xs tabular-nums text-muted-foreground 2xl:inline-flex">
               <Loader2 className="h-3.5 w-3.5 animate-spin text-foreground" />
               <span>
                 {tokensPerSec ? `${tokensPerSec} tok/s` : 'Generating...'}
@@ -308,58 +172,47 @@ export function WorkspaceToolbar({
           )}
 
           {savedProjectsCount > 0 && (
-            <button
-              type="button"
+            <IconButton
+              label={`Open saved apps (${savedProjectsCount})`}
               onClick={onOpenProjectsModal}
-              className="hidden md:inline-flex 2xl:hidden h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
-              title={`My Saved Apps (${savedProjectsCount})`}
-              aria-label="Open saved apps"
+              className="hidden md:inline-flex 2xl:hidden"
             >
               <FolderOpen className="h-3.5 w-3.5" />
-            </button>
+            </IconButton>
           )}
-
-          <button
-            type="button"
+          <IconButton
+            label="Refresh preview"
             onClick={onReloadPreview}
-            disabled={!code || isGenerating}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-35 transition-colors"
-            title="Refresh preview"
-            aria-label="Refresh preview"
+            disabled={!isReady}
           >
             <RotateCw className="h-3.5 w-3.5" />
-          </button>
-
-          <button
-            type="button"
+          </IconButton>
+          <IconButton
+            label="Open preview in new tab"
             onClick={onOpenNewTab}
-            disabled={!code || isGenerating}
-            className="hidden sm:inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-35 transition-colors"
-            title="Open in new tab"
-            aria-label="Open preview in new tab"
+            disabled={!isReady}
+            className="hidden sm:inline-flex"
           >
             <ExternalLink className="h-3.5 w-3.5" />
-          </button>
-
-          <button
-            type="button"
-            onClick={onToggleFullscreen}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
+          </IconButton>
+          <IconButton
+            label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
             title={isFullscreen ? 'Exit fullscreen (Esc)' : 'Fullscreen'}
-            aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+            onClick={onToggleFullscreen}
           >
             {isFullscreen ? (
               <Minimize2 className="h-3.5 w-3.5" />
             ) : (
               <Maximize2 className="h-3.5 w-3.5" />
             )}
-          </button>
+          </IconButton>
 
           <button
             type="button"
-            onClick={handleCopy}
+            onClick={() => copy(code)}
             disabled={!code}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card px-2 sm:px-2.5 text-xs font-medium text-foreground hover:bg-secondary disabled:opacity-35 transition-colors"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card px-2 text-xs font-medium text-foreground transition-colors hover:bg-secondary disabled:opacity-35 sm:px-2.5"
+            aria-label={copied ? 'Copied' : 'Copy HTML code'}
             title="Copy HTML code"
           >
             {copied ? (
@@ -375,109 +228,28 @@ export function WorkspaceToolbar({
           <button
             type="button"
             onClick={onDownloadHtml}
-            disabled={!code || isGenerating}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-2.5 sm:px-3 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-35 transition-opacity"
+            disabled={!isReady}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-2.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-35 sm:px-3"
           >
             <Download className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Download HTML</span>
-            <span className="sm:hidden">Save</span>
+            <span className="hidden whitespace-nowrap lg:inline">
+              Download HTML
+            </span>
+            <span className="lg:hidden">Save</span>
           </button>
         </div>
       </div>
 
-      {/* Secondary Mobile Control Bar (<768px) */}
-      <div className="flex md:hidden items-center justify-between gap-1.5 border-t border-border/60 bg-secondary/20 px-2.5 py-1.5">
-        {/* Mobile Preview / Code toggle */}
-        <div className="inline-flex h-7 items-center rounded-lg border border-border bg-secondary/60 p-0.5 text-xs">
-          <button
-            type="button"
-            onClick={() => onTabChange('preview')}
-            className={`rounded-md px-2.5 py-0.5 font-medium transition-colors ${
-              activeTab === 'preview'
-                ? 'bg-background text-foreground shadow-sm'
-                : 'text-muted-foreground'
-            }`}
-          >
-            Preview
-          </button>
-          <button
-            type="button"
-            onClick={() => onTabChange('code')}
-            className={`rounded-md px-2.5 py-0.5 font-medium transition-colors ${
-              activeTab === 'code'
-                ? 'bg-background text-foreground shadow-sm'
-                : 'text-muted-foreground'
-            }`}
-          >
-            Code
-          </button>
-        </div>
-
-        {/* Mobile Device Frame Icons */}
-        {activeTab === 'preview' && (
-          <div className="inline-flex h-7 items-center rounded-lg border border-border bg-secondary/60 p-0.5">
-            <button
-              type="button"
-              onClick={() => onViewportChange('desktop')}
-              className={`inline-flex h-6 w-6 items-center justify-center rounded ${
-                viewport === 'desktop'
-                  ? 'bg-background text-foreground shadow-sm'
-                  : 'text-muted-foreground'
-              }`}
-              aria-label="Desktop view"
-            >
-              <Monitor className="h-3 w-3" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onViewportChange('tablet')}
-              className={`inline-flex h-6 w-6 items-center justify-center rounded ${
-                viewport === 'tablet'
-                  ? 'bg-background text-foreground shadow-sm'
-                  : 'text-muted-foreground'
-              }`}
-              aria-label="Tablet view"
-            >
-              <Tablet className="h-3 w-3" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onViewportChange('mobile')}
-              className={`inline-flex h-6 w-6 items-center justify-center rounded ${
-                viewport === 'mobile'
-                  ? 'bg-background text-foreground shadow-sm'
-                  : 'text-muted-foreground'
-              }`}
-              aria-label="Mobile view"
-            >
-              <Smartphone className="h-3 w-3" />
-            </button>
-          </div>
-        )}
-
-        <div className="flex items-center gap-1">
-          {savedProjectsCount > 0 && (
-            <button
-              type="button"
-              onClick={onOpenProjectsModal}
-              className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-card px-2 text-[11px] font-medium text-muted-foreground"
-            >
-              <FolderOpen className="h-3 w-3" />
-              <span>{savedProjectsCount}</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={onOpenNewTab}
-            disabled={!code || isGenerating}
-            className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-card px-2 text-[11px] font-medium text-muted-foreground disabled:opacity-35"
-          >
-            <ExternalLink className="h-3 w-3" />
-            <span>Open</span>
-          </button>
-        </div>
-      </div>
+      <WorkspaceMobileBar
+        activeTab={activeTab}
+        onTabChange={onTabChange}
+        viewport={viewport}
+        onViewportChange={onViewportChange}
+        savedProjectsCount={savedProjectsCount}
+        onOpenProjectsModal={onOpenProjectsModal}
+        onOpenNewTab={onOpenNewTab}
+        canOpen={isReady}
+      />
     </header>
   );
 }

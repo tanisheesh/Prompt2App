@@ -1,46 +1,63 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { z } from 'zod';
+import { type NextRequest, NextResponse } from 'next/server';
+import {
+  clientClosedResponse,
+  errorResponse,
+  logApiError,
+  rateLimitResponse,
+  upstreamErrorResponse,
+} from '@/lib/api-responses';
 import { getGroqClient } from '@/lib/groq';
 import { SYSTEM_PROMPT_ENHANCE } from '@/lib/prompts';
+import { createRateLimiter } from '@/lib/rate-limit';
+import { EnhanceRequestSchema } from '@/lib/schemas';
+import type { GroqModelId } from '@/lib/types';
 
 export const runtime = 'nodejs';
 export const maxDuration = 30;
 
-const EnhanceSchema = z.object({
-  prompt: z.string().trim().min(2).max(4000),
-});
+const ROUTE = '/api/enhance';
+const FAILURE_MESSAGE = 'Failed to enhance prompt. Please try again.';
+const checkRateLimit = createRateLimiter({ limit: 20, windowMs: 60_000 });
+
+const ENHANCE_MODELS: readonly GroqModelId[] = [
+  'openai/gpt-oss-20b',
+  'openai/gpt-oss-120b',
+  'qwen/qwen3.8-27b',
+];
+
+function cleanEnhancedPrompt(raw: string): string {
+  return raw
+    .replace(/<think>[\s\S]*?<\/think>/gi, '')
+    .trim()
+    .replace(/^```\w*\s*|\s*```$/g, '')
+    .replace(/^["']|["']$/g, '')
+    .trim();
+}
 
 export async function POST(req: NextRequest) {
+  const limited = rateLimitResponse(req, checkRateLimit);
+  if (limited) return limited;
+
+  let rawBody: unknown;
   try {
-    let rawBody: unknown;
-    try {
-      rawBody = await req.json();
-    } catch {
-      return NextResponse.json(
-        { error: 'Invalid JSON request body.' },
-        { status: 400 }
-      );
-    }
+    rawBody = await req.json();
+  } catch {
+    return errorResponse('Invalid JSON request body.', 400);
+  }
 
-    const parsed = EnhanceSchema.safeParse(rawBody);
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: 'Please enter a short idea first to enhance.' },
-        { status: 400 }
-      );
-    }
+  const parsed = EnhanceRequestSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return errorResponse(
+      parsed.error.issues[0]?.message ?? 'Invalid request payload.',
+      400
+    );
+  }
 
+  let lastError: unknown = new Error('Every model returned an empty prompt.');
+  try {
     const groq = getGroqClient();
-    const modelsToTry = [
-      'openai/gpt-oss-20b',
-      'openai/gpt-oss-120b',
-      'qwen/qwen3.8-27b',
-    ] as const;
 
-    let enhancedText = '';
-    let lastErr: unknown = null;
-
-    for (const model of modelsToTry) {
+    for (const model of ENHANCE_MODELS) {
       try {
         const completion = await groq.chat.completions.create(
           {
@@ -55,31 +72,19 @@ export async function POST(req: NextRequest) {
           { signal: req.signal }
         );
 
-        const raw = completion.choices?.[0]?.message?.content || '';
-        enhancedText = raw
-          .replace(/<think>[\s\S]*?<\/think>/gi, '')
-          .replace(/^```[\w]*\s*|\s*```$/g, '')
-          .replace(/^["']|["']$/g, '')
-          .trim();
-
-        if (enhancedText) break;
+        const enhancedPrompt = cleanEnhancedPrompt(
+          completion.choices?.[0]?.message?.content ?? ''
+        );
+        if (enhancedPrompt) return NextResponse.json({ enhancedPrompt });
       } catch (err) {
-        if (req.signal.aborted) {
-          return new Response(null, { status: 499 });
-        }
-        lastErr = err;
+        if (req.signal.aborted) return clientClosedResponse();
+        logApiError(ROUTE, err);
+        lastError = err;
       }
     }
-
-    if (!enhancedText) {
-      throw lastErr || new Error('Failed to enhance prompt.');
-    }
-
-    return NextResponse.json({ enhancedPrompt: enhancedText });
   } catch (err) {
-    console.error('Error in /api/enhance:', err);
-    const message =
-      err instanceof Error ? err.message : 'Failed to enhance prompt.';
-    return NextResponse.json({ error: message }, { status: 500 });
+    lastError = err;
   }
+
+  return upstreamErrorResponse(ROUTE, lastError, FAILURE_MESSAGE);
 }

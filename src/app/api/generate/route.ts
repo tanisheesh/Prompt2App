@@ -1,166 +1,142 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { z } from 'zod';
+import type { NextRequest } from 'next/server';
+import type Groq from 'groq-sdk';
 import type { Stream } from 'groq-sdk/lib/streaming';
 import type { ChatCompletionChunk } from 'groq-sdk/resources/chat/completions';
 import {
-  DEFAULT_MODEL_ID,
-  FALLBACK_MODELS,
-  getGroqClient,
-  getModelConfig,
-  isValidModelId,
-} from '@/lib/groq';
-import { SYSTEM_PROMPT_GENERATE, SYSTEM_PROMPT_REFINE } from '@/lib/prompts';
+  clientClosedResponse,
+  errorResponse,
+  logApiError,
+  rateLimitResponse,
+  upstreamErrorResponse,
+} from '@/lib/api-responses';
+import { getGroqClient } from '@/lib/groq';
+import { FALLBACK_MODELS, getModelConfig } from '@/lib/models';
+import { buildGenerationMessages } from '@/lib/prompts';
+import { createRateLimiter } from '@/lib/rate-limit';
+import { GenerateRequestSchema } from '@/lib/schemas';
 import type { GroqModelId } from '@/lib/types';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
 
-const GenerateRequestSchema = z.object({
-  prompt: z
-    .string()
-    .trim()
-    .min(2, 'Prompt must be at least 2 characters long.')
-    .max(12_000, 'Prompt exceeds the 12,000 character limit.'),
-  model: z.string().optional(),
-  currentCode: z
-    .string()
-    .max(250_000, 'Current code is too large to refine in a single request.')
-    .optional(),
-});
+const ROUTE = '/api/generate';
+const FAILURE_MESSAGE = 'Could not reach the AI service. Please try again.';
+const checkRateLimit = createRateLimiter({ limit: 10, windowMs: 60_000 });
 
-export async function POST(req: NextRequest) {
-  try {
-    let rawBody: unknown;
+interface OpenedStream {
+  stream: Stream<ChatCompletionChunk>;
+  model: GroqModelId;
+}
+
+async function openStreamWithFallback(
+  groq: Groq,
+  candidates: GroqModelId[],
+  messages: ReturnType<typeof buildGenerationMessages>,
+  signal: AbortSignal
+): Promise<OpenedStream> {
+  let lastError: unknown = new Error('No model was available.');
+
+  for (const model of candidates) {
+    signal.throwIfAborted();
     try {
-      rawBody = await req.json();
-    } catch {
-      return NextResponse.json(
-        { error: 'Invalid JSON request body.' },
-        { status: 400 }
+      const stream = await groq.chat.completions.create(
+        {
+          model,
+          messages,
+          temperature: 0.3,
+          max_completion_tokens: getModelConfig(model).maxCompletionTokens,
+          stream: true,
+        },
+        { signal }
       );
+      return { stream, model };
+    } catch (err) {
+      signal.throwIfAborted();
+      logApiError(ROUTE, err);
+      lastError = err;
     }
+  }
 
-    const parsed = GenerateRequestSchema.safeParse(rawBody);
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: parsed.error.issues[0]?.message || 'Invalid request payload.' },
-        { status: 400 }
-      );
-    }
+  throw lastError;
+}
 
-    const { prompt, currentCode } = parsed.data;
-    const requestedModel: GroqModelId = isValidModelId(parsed.data.model)
-      ? parsed.data.model
-      : DEFAULT_MODEL_ID;
+function toTextStream(
+  stream: Stream<ChatCompletionChunk>,
+  signal: AbortSignal
+): ReadableStream<Uint8Array> {
+  const encoder = new TextEncoder();
+  let cancelled = false;
 
-    const groq = getGroqClient();
-
-    const isRefinement = Boolean(currentCode && currentCode.trim().length > 0);
-    const systemPrompt = isRefinement
-      ? SYSTEM_PROMPT_REFINE
-      : SYSTEM_PROMPT_GENERATE;
-
-    const userMessageContent = isRefinement
-      ? `CURRENT APPLICATION HTML:\n\`\`\`html\n${currentCode}\n\`\`\`\n\nREQUESTED CHANGES / REFINEMENT:\n${prompt}\n\nReturn the COMPLETE updated HTML document starting with <!DOCTYPE html> and ending with </html>.`
-      : `Build a complete, self-contained, interactive single-file HTML5 web application for the following specification:\n\n${prompt}`;
-
-    const modelCandidates: GroqModelId[] = [
-      requestedModel,
-      ...FALLBACK_MODELS.filter((m) => m !== requestedModel),
-    ];
-
-    let activeStream: Stream<ChatCompletionChunk> | null = null;
-    let usedModel: GroqModelId = requestedModel;
-    let lastError: unknown = null;
-
-    for (const candidateModel of modelCandidates) {
-      if (req.signal.aborted) {
-        return new Response(null, { status: 499 });
-      }
+  return new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const onAbort = () => stream.controller.abort();
+      signal.addEventListener('abort', onAbort, { once: true });
 
       try {
-        const config = getModelConfig(candidateModel);
-        activeStream = await groq.chat.completions.create(
-          {
-            model: candidateModel,
-            messages: [
-              { role: 'system', content: systemPrompt },
-              { role: 'user', content: userMessageContent },
-            ],
-            temperature: 0.3,
-            max_completion_tokens: config.maxCompletionTokens,
-            stream: true,
-          },
-          { signal: req.signal }
-        );
-        usedModel = candidateModel;
-        break;
+        for await (const chunk of stream) {
+          const delta = chunk.choices?.[0]?.delta?.content;
+          if (delta) controller.enqueue(encoder.encode(delta));
+        }
+        if (!cancelled) controller.close();
       } catch (err) {
-        if (req.signal.aborted) {
-          return new Response(null, { status: 499 });
-        }
-        console.warn(
-          `Groq model ${candidateModel} failed, trying fallback:`,
-          err instanceof Error ? err.message : err
-        );
-        lastError = err;
+        if (!signal.aborted && !cancelled) logApiError(ROUTE, err);
+        controller.error(err);
+      } finally {
+        signal.removeEventListener('abort', onAbort);
       }
-    }
+    },
+    cancel() {
+      cancelled = true;
+      stream.controller.abort();
+    },
+  });
+}
 
-    if (!activeStream) {
-      const msg =
-        lastError instanceof Error
-          ? lastError.message
-          : 'Failed to connect to Groq AI service.';
-      return NextResponse.json({ error: msg }, { status: 502 });
-    }
+export async function POST(req: NextRequest) {
+  const limited = rateLimitResponse(req, checkRateLimit);
+  if (limited) return limited;
 
-    const encoder = new TextEncoder();
-    const streamRef = activeStream;
+  let rawBody: unknown;
+  try {
+    rawBody = await req.json();
+  } catch {
+    return errorResponse('Invalid JSON request body.', 400);
+  }
 
-    const readable = new ReadableStream<Uint8Array>({
-      async start(controller) {
-        const onAbort = () => {
-          streamRef.controller.abort();
-        };
-        req.signal.addEventListener('abort', onAbort, { once: true });
+  const parsed = GenerateRequestSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return errorResponse(
+      parsed.error.issues[0]?.message ?? 'Invalid request payload.',
+      400
+    );
+  }
 
-        try {
-          for await (const chunk of streamRef) {
-            const delta = chunk.choices?.[0]?.delta?.content;
-            if (delta) {
-              controller.enqueue(encoder.encode(delta));
-            }
-          }
-          controller.close();
-        } catch (streamErr) {
-          if (!req.signal.aborted) {
-            console.error('Error during Groq stream:', streamErr);
-            controller.error(streamErr);
-          } else {
-            controller.close();
-          }
-        } finally {
-          req.signal.removeEventListener('abort', onAbort);
-        }
-      },
-      cancel() {
-        streamRef.controller.abort();
-      },
-    });
+  const { prompt, currentCode, model } = parsed.data;
+  // Take the id from the catalog, so request input never reaches logs or headers.
+  const requestedModel = getModelConfig(model).id;
+  const candidates = [
+    requestedModel,
+    ...FALLBACK_MODELS.filter((m) => m !== requestedModel),
+  ];
 
-    return new Response(readable, {
+  try {
+    const opened = await openStreamWithFallback(
+      getGroqClient(),
+      candidates,
+      buildGenerationMessages(prompt, currentCode),
+      req.signal
+    );
+
+    return new Response(toTextStream(opened.stream, req.signal), {
       headers: {
         'Content-Type': 'text/plain; charset=utf-8',
         'Cache-Control': 'no-cache, no-transform',
         'X-Content-Type-Options': 'nosniff',
-        'X-Model-Used': usedModel,
+        'X-Model-Used': opened.model,
       },
     });
   } catch (err) {
-    console.error('Error in /api/generate:', err);
-    const message =
-      err instanceof Error ? err.message : 'Unexpected server error.';
-    return NextResponse.json({ error: message }, { status: 500 });
+    if (req.signal.aborted) return clientClosedResponse();
+    return upstreamErrorResponse(ROUTE, err, FAILURE_MESSAGE);
   }
 }

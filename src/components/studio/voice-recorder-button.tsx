@@ -1,8 +1,38 @@
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
-import { Mic, Square, Loader2 } from 'lucide-react';
+import { Loader2, Mic, Square } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { useToast } from '@/hooks/use-toast';
+import { readApiError, readStringField } from '@/lib/api-client';
+
+/** Maps `getUserMedia` failures, which browsers report by error name. */
+function describeStartError(err: unknown): {
+  title: string;
+  description: string;
+} {
+  const name = err instanceof Error ? err.name : '';
+  if (name === 'NotAllowedError') {
+    return {
+      title: 'Microphone permission needed',
+      description: 'Allow microphone access in your browser settings.',
+    };
+  }
+  if (name === 'NotFoundError') {
+    return {
+      title: 'No microphone found',
+      description: 'Connect a microphone and try again.',
+    };
+  }
+  return {
+    title: 'Could not start recording',
+    description:
+      err instanceof Error ? err.message : 'Voice input is unavailable.',
+  };
+}
+
+function stopTracks(stream: MediaStream): void {
+  for (const track of stream.getTracks()) track.stop();
+}
 
 interface VoiceRecorderButtonProps {
   onTranscript: (text: string) => void;
@@ -22,7 +52,13 @@ export function VoiceRecorderButton({
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const unmountedRef = useRef(false);
+  // The recorder callback outlives the render it was created in.
+  const onTranscriptRef = useRef(onTranscript);
   const { toast } = useToast();
+
+  useEffect(() => {
+    onTranscriptRef.current = onTranscript;
+  }, [onTranscript]);
 
   useEffect(() => {
     unmountedRef.current = false;
@@ -40,7 +76,7 @@ export function VoiceRecorderButton({
         }
       }
       if (streamRef.current) {
-        streamRef.current.getTracks().forEach((track) => track.stop());
+        stopTracks(streamRef.current);
         streamRef.current = null;
       }
     };
@@ -56,11 +92,15 @@ export function VoiceRecorderButton({
 
   const startRecording = async () => {
     try {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      if (!navigator.mediaDevices?.getUserMedia) {
         throw new Error('Microphone is not supported in this browser.');
       }
 
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (unmountedRef.current) {
+        stopTracks(stream);
+        return;
+      }
       streamRef.current = stream;
 
       const preferredTypes = [
@@ -84,7 +124,7 @@ export function VoiceRecorderButton({
       };
 
       recorder.onstop = async () => {
-        stream.getTracks().forEach((track) => track.stop());
+        stopTracks(stream);
         streamRef.current = null;
         stopTimer();
 
@@ -109,16 +149,17 @@ export function VoiceRecorderButton({
             method: 'POST',
             body: formData,
           });
-          const data = await res.json();
-
           if (!res.ok) {
-            throw new Error(data.error || 'Failed to transcribe audio.');
+            throw new Error(
+              await readApiError(res, 'Failed to transcribe audio.')
+            );
           }
 
+          const text = await readStringField(res, 'text');
           if (unmountedRef.current) return;
 
-          if (data.text) {
-            onTranscript(data.text);
+          if (text) {
+            onTranscriptRef.current(text);
           } else {
             toast({
               variant: 'destructive',
@@ -154,17 +195,10 @@ export function VoiceRecorderButton({
       }, 1000);
     } catch (err) {
       if (streamRef.current) {
-        streamRef.current.getTracks().forEach((track) => track.stop());
+        stopTracks(streamRef.current);
         streamRef.current = null;
       }
-      toast({
-        variant: 'destructive',
-        title: 'Microphone permission needed',
-        description:
-          err instanceof Error
-            ? err.message
-            : 'Allow microphone access in your browser settings.',
-      });
+      toast({ variant: 'destructive', ...describeStartError(err) });
     }
   };
 

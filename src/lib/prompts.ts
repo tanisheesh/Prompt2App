@@ -42,6 +42,34 @@ Rewrite the user's brief app idea into a clear, specific, implementation-ready p
 Specify the core interactive workflows, realistic pre-populated data, key UI components (filters, modals, charts, keyboard shortcuts, export actions), and a clean modern aesthetic.
 Return ONLY the improved prompt text, nothing else.`;
 
+interface GenerationMessage {
+  role: 'system' | 'user';
+  content: string;
+}
+
+/** Keeps system rules apart from user text; a non-empty `currentCode` means refinement. */
+export function buildGenerationMessages(
+  prompt: string,
+  currentCode?: string
+): GenerationMessage[] {
+  if (currentCode?.trim()) {
+    return [
+      { role: 'system', content: SYSTEM_PROMPT_REFINE },
+      {
+        role: 'user',
+        content: `CURRENT APPLICATION HTML:\n\`\`\`html\n${currentCode}\n\`\`\`\n\nREQUESTED CHANGES / REFINEMENT:\n${prompt}\n\nReturn the COMPLETE updated HTML document starting with <!DOCTYPE html> and ending with </html>.`,
+      },
+    ];
+  }
+  return [
+    { role: 'system', content: SYSTEM_PROMPT_GENERATE },
+    {
+      role: 'user',
+      content: `Build a complete, self-contained, interactive single-file HTML5 web application for the following specification:\n\n${prompt}`,
+    },
+  ];
+}
+
 export const STARTER_TEMPLATES: readonly StarterTemplate[] = [
   {
     id: 'kanban-board',

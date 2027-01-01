@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import { useState } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -17,7 +17,7 @@ interface ProjectsDialogProps {
   onOpenChange: (open: boolean) => void;
   projects: ProjectItem[];
   activeProjectId: string | null;
-  onSelectProject: (project: ProjectItem) => void;
+  onSelectProject: (projectId: string) => void;
   onDeleteProject: (projectId: string) => void;
   onClearAll: () => void;
 }
@@ -31,8 +31,24 @@ export function ProjectsDialog({
   onDeleteProject,
   onClearAll,
 }: ProjectsDialogProps) {
+  const [confirmingClear, setConfirmingClear] = useState(false);
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    setConfirmingClear(false);
+    onOpenChange(nextOpen);
+  };
+
+  const handleClear = () => {
+    if (!confirmingClear) {
+      setConfirmingClear(true);
+      return;
+    }
+    setConfirmingClear(false);
+    onClearAll();
+  };
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-lg border-border bg-card p-0 overflow-hidden">
         <DialogHeader className="border-b border-border px-5 py-4">
           <div className="flex items-center justify-between pr-6">
@@ -42,10 +58,12 @@ export function ProjectsDialog({
             {projects.length > 0 && (
               <button
                 type="button"
-                onClick={onClearAll}
+                onClick={handleClear}
                 className="text-xs font-medium text-muted-foreground hover:text-destructive transition-colors"
               >
-                Clear all
+                {confirmingClear
+                  ? `Delete all ${projects.length}? Click again`
+                  : 'Clear all'}
               </button>
             )}
           </div>
@@ -56,7 +74,9 @@ export function ProjectsDialog({
 
         {projects.length === 0 ? (
           <div className="py-12 text-center">
-            <p className="text-sm text-muted-foreground">No saved apps yet.</p>
+            <p className="text-sm text-muted-foreground">
+              No saved apps yet. Generate one and it will show up here.
+            </p>
           </div>
         ) : (
           <ScrollArea className="max-h-[400px]">
@@ -76,8 +96,8 @@ export function ProjectsDialog({
                     <button
                       type="button"
                       onClick={() => {
-                        onSelectProject(proj);
-                        onOpenChange(false);
+                        onSelectProject(proj.id);
+                        handleOpenChange(false);
                       }}
                       className="flex-1 text-left overflow-hidden"
                     >
@@ -85,7 +105,7 @@ export function ProjectsDialog({
                         <span className="text-sm font-medium text-foreground truncate">
                           {proj.title}
                         </span>
-                        <span className="rounded bg-secondary px-1.5 py-0.2 font-code text-[10px] text-muted-foreground">
+                        <span className="rounded bg-secondary px-1.5 py-0.5 font-code text-[10px] text-muted-foreground">
                           v{proj.versions.length}
                         </span>
                       </div>
@@ -99,6 +119,7 @@ export function ProjectsDialog({
                       onClick={() => onDeleteProject(proj.id)}
                       className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-destructive transition-colors"
                       title="Delete app"
+                      aria-label={`Delete ${proj.title}`}
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>

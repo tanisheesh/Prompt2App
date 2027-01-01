@@ -1,56 +1,71 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
+import {
+  clientClosedResponse,
+  errorResponse,
+  rateLimitResponse,
+  upstreamErrorResponse,
+} from '@/lib/api-responses';
 import { getGroqClient } from '@/lib/groq';
+import { createRateLimiter } from '@/lib/rate-limit';
+import { MAX_AUDIO_BYTES, MIN_AUDIO_BYTES } from '@/lib/schemas';
 
 export const runtime = 'nodejs';
 export const maxDuration = 30;
 
-const MAX_AUDIO_BYTES = 15 * 1024 * 1024; // 15 MB limit
+const ROUTE = '/api/transcribe';
+const TOO_LARGE_MESSAGE = 'Audio recording exceeds the 15 MB size limit.';
+/** Room for multipart boundaries and headers around the audio part. */
+const MULTIPART_OVERHEAD_BYTES = 64 * 1024;
+const checkRateLimit = createRateLimiter({ limit: 10, windowMs: 60_000 });
 
 export async function POST(req: NextRequest) {
+  const limited = rateLimitResponse(req, checkRateLimit);
+  if (limited) return limited;
+
+  // Reject oversized uploads before buffering the body in memory.
+  const declaredLength = Number(req.headers.get('content-length'));
+  if (declaredLength > MAX_AUDIO_BYTES + MULTIPART_OVERHEAD_BYTES) {
+    return errorResponse(TOO_LARGE_MESSAGE, 413);
+  }
+
+  let audioFile: FormDataEntryValue | null;
   try {
-    const formData = await req.formData();
-    const audioFile = formData.get('audio');
+    audioFile = (await req.formData()).get('audio');
+  } catch {
+    return errorResponse('Invalid form data request body.', 400);
+  }
 
-    if (!audioFile || !(audioFile instanceof File)) {
-      return NextResponse.json(
-        { error: 'No audio file uploaded for transcription.' },
-        { status: 400 }
-      );
-    }
+  if (!(audioFile instanceof File)) {
+    return errorResponse('No audio file uploaded for transcription.', 400);
+  }
+  if (audioFile.size < MIN_AUDIO_BYTES) {
+    return errorResponse(
+      'Recording was too short. Please speak for at least 1 second.',
+      400
+    );
+  }
+  if (audioFile.size > MAX_AUDIO_BYTES) {
+    return errorResponse(TOO_LARGE_MESSAGE, 413);
+  }
 
-    if (audioFile.size < 300) {
-      return NextResponse.json(
-        { error: 'Recording was too short. Please speak for at least 1 second.' },
-        { status: 400 }
-      );
-    }
-
-    if (audioFile.size > MAX_AUDIO_BYTES) {
-      return NextResponse.json(
-        { error: 'Audio recording exceeds the 15 MB size limit.' },
-        { status: 413 }
-      );
-    }
-
-    const groq = getGroqClient();
-
-    const transcription = await groq.audio.transcriptions.create(
+  try {
+    const transcription = await getGroqClient().audio.transcriptions.create(
       {
         file: audioFile,
         model: 'whisper-large-v3-turbo',
         response_format: 'json',
-        temperature: 0.0,
+        temperature: 0,
       },
       { signal: req.signal }
     );
 
-    return NextResponse.json({
-      text: (transcription.text || '').trim(),
-    });
+    return NextResponse.json({ text: (transcription.text || '').trim() });
   } catch (err) {
-    console.error('Error in /api/transcribe:', err);
-    const message =
-      err instanceof Error ? err.message : 'Voice transcription failed.';
-    return NextResponse.json({ error: message }, { status: 500 });
+    if (req.signal.aborted) return clientClosedResponse();
+    return upstreamErrorResponse(
+      ROUTE,
+      err,
+      'Voice transcription failed. Please try again.'
+    );
   }
 }

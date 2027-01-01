@@ -1,14 +1,12 @@
 'use client';
 
-import React from 'react';
 import Link from 'next/link';
 import { BrandLogo, GitHubMark } from '@/components/brand-logo';
+import { REPO_URL } from '@/lib/site';
 
 interface StudioHeaderProps {
   savedProjectsCount: number;
-  onNewProject: () => void;
   onOpenProjectsModal: () => void;
-  isStudioRoute?: boolean;
 }
 
 export function StudioHeader({
@@ -18,7 +16,7 @@ export function StudioHeader({
   return (
     <header className="w-full shrink-0 border-b border-border bg-background">
       <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4 sm:px-6">
-        <Link href="/" className="focus:outline-none">
+        <Link href="/" className="rounded-lg">
           <BrandLogo size="sm" />
         </Link>
 
@@ -34,7 +32,7 @@ export function StudioHeader({
           )}
 
           <a
-            href="https://github.com/tanisheesh/Prompt2App"
+            href={REPO_URL}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-medium text-foreground hover:bg-secondary transition-colors"

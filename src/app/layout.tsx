@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Inter, JetBrains_Mono } from 'next/font/google';
 import './globals.css';
 import { Toaster } from '@/components/ui/toaster';
+import { SITE_NAME, SITE_URL } from '@/lib/site';
 
 const inter = Inter({
   subsets: ['latin'],
@@ -14,8 +15,6 @@ const jetbrainsMono = JetBrains_Mono({
   display: 'swap',
   variable: '--font-jetbrains-mono',
 });
-
-const SITE_URL = 'https://prompt2app.tanisheesh.in';
 
 export const viewport: Viewport = {
   width: 'device-width',
@@ -49,25 +48,8 @@ export const metadata: Metadata = {
   ],
   creator: 'Tanish Poddar',
   publisher: 'Prompt2App',
-  alternates: {
-    canonical: '/',
-  },
-  openGraph: {
-    type: 'website',
-    locale: 'en_US',
-    url: SITE_URL,
-    siteName: 'Prompt2App',
-    title: 'Prompt2App — Turn Plain English into Working Web Apps',
-    description:
-      'Describe any web app in plain English or voice. Preview it live across desktop, tablet, and mobile, iterate with follow-up prompts, and export zero-dependency HTML.',
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: 'Prompt2App — Turn Plain English into Working Web Apps',
-    description:
-      'Generate, preview, iterate, and download self-contained HTML5 web apps in seconds at 500+ tokens/sec with Groq LPU.',
-    creator: '@tanisheesh',
-  },
+  openGraph: { type: 'website', locale: 'en_US', siteName: SITE_NAME },
+  twitter: { card: 'summary_large_image', creator: '@tanisheesh' },
   robots: {
     index: true,
     follow: true,
@@ -86,33 +68,11 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const jsonLd = {
-    '@context': 'https://schema.org',
-    '@type': 'SoftwareApplication',
-    name: 'Prompt2App',
-    applicationCategory: 'DeveloperApplication',
-    operatingSystem: 'Web',
-    url: SITE_URL,
-    offers: {
-      '@type': 'Offer',
-      price: '0',
-      priceCurrency: 'USD',
-    },
-    description:
-      'AI web application builder that turns plain English or voice prompts into working, downloadable single-file HTML5 web apps.',
-  };
-
   return (
     <html
       lang="en"
       className={`dark scroll-smooth ${inter.variable} ${jetbrainsMono.variable}`}
     >
-      <head>
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-        />
-      </head>
       <body className="font-body antialiased bg-background text-foreground">
         {children}
         <Toaster />

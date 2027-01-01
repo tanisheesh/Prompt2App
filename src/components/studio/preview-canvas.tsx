@@ -1,7 +1,11 @@
 'use client';
 
-import React, { useEffect, useId, useMemo, useState } from 'react';
-import { injectSandboxRuntime } from '@/lib/sandbox';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  injectSandboxRuntime,
+  parseRuntimeErrorMessage,
+  SANDBOX_PERMISSIONS,
+} from '@/lib/sandbox';
 import type { RuntimeErrorItem, ViewportMode } from '@/lib/types';
 import { AlertTriangle, X, Loader2 } from 'lucide-react';
 
@@ -21,6 +25,7 @@ export function PreviewCanvas({
   onAutoFixError,
 }: PreviewCanvasProps) {
   const instanceId = useId();
+  const frameRef = useRef<HTMLIFrameElement | null>(null);
   const [runtimeErrors, setRuntimeErrors] = useState<RuntimeErrorItem[]>([]);
 
   useEffect(() => {
@@ -29,20 +34,18 @@ export function PreviewCanvas({
 
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
-      if (
-        event.data &&
-        event.data.type === 'PROMPT2APP_RUNTIME_ERROR' &&
-        event.data.instanceId === instanceId &&
-        event.data.payload
-      ) {
-        const errPayload = event.data.payload as RuntimeErrorItem;
-        setRuntimeErrors((prev) => {
-          if (prev.some((e) => e.message === errPayload.message)) {
-            return prev;
-          }
-          return [...prev.slice(-2), errPayload];
-        });
-      }
+      // The sandboxed frame has an opaque origin, which browsers report as "null".
+      if (event.origin !== 'null') return;
+      if (event.source !== frameRef.current?.contentWindow) return;
+
+      const runtimeError = parseRuntimeErrorMessage(event.data, instanceId);
+      if (!runtimeError) return;
+
+      setRuntimeErrors((prev) =>
+        prev.some((e) => e.message === runtimeError.message)
+          ? prev
+          : [...prev.slice(-2), runtimeError]
+      );
     };
 
     window.addEventListener('message', handleMessage);
@@ -97,11 +100,12 @@ export function PreviewCanvas({
           {viewport === 'desktop' && (
             <div className="h-full w-full overflow-hidden bg-[#0c0c0e]">
               <iframe
+                ref={frameRef}
                 key={`desktop-${reloadKey}`}
                 srcDoc={sandboxedHtml}
                 title="App Preview (Desktop)"
                 className="block h-full w-full border-0 bg-[#0c0c0e]"
-                sandbox="allow-scripts allow-forms allow-popups allow-modals allow-downloads"
+                sandbox={SANDBOX_PERMISSIONS}
               />
             </div>
           )}
@@ -119,11 +123,12 @@ export function PreviewCanvas({
               </div>
               <div className="relative flex-1 min-h-0 w-full bg-[#0c0c0e]">
                 <iframe
+                  ref={frameRef}
                   key={`tablet-${reloadKey}`}
                   srcDoc={sandboxedHtml}
                   title="App Preview (Tablet 768px)"
                   className="block h-full w-full border-0 bg-[#0c0c0e]"
-                  sandbox="allow-scripts allow-forms allow-popups allow-modals allow-downloads"
+                  sandbox={SANDBOX_PERMISSIONS}
                 />
               </div>
             </div>
@@ -136,11 +141,12 @@ export function PreviewCanvas({
               </div>
               <div className="relative flex-1 min-h-0 w-full overflow-hidden rounded-b-[20px] sm:rounded-b-[24px] bg-[#0c0c0e]">
                 <iframe
+                  ref={frameRef}
                   key={`mobile-${reloadKey}`}
                   srcDoc={sandboxedHtml}
                   title="App Preview (Mobile 390px)"
                   className="block h-full w-full border-0 bg-[#0c0c0e]"
-                  sandbox="allow-scripts allow-forms allow-popups allow-modals allow-downloads"
+                  sandbox={SANDBOX_PERMISSIONS}
                 />
               </div>
             </div>
@@ -148,9 +154,18 @@ export function PreviewCanvas({
         </>
       )}
 
+      {!sandboxedHtml && !isGenerating && (
+        <p className="px-6 text-center text-sm text-muted-foreground">
+          Nothing to preview yet. Describe an app and generate it first.
+        </p>
+      )}
+
       {/* Runtime Error Banner */}
       {latestError && !isGenerating && (
-        <div className="absolute bottom-3 left-3 right-3 sm:bottom-4 sm:left-4 sm:right-4 z-30 mx-auto flex max-w-xl items-center justify-between gap-3 rounded-xl border border-border bg-card px-3.5 py-2.5 text-xs text-foreground shadow-xl">
+        <div
+          role="alert"
+          className="absolute bottom-3 left-3 right-3 sm:bottom-4 sm:left-4 sm:right-4 z-30 mx-auto flex max-w-xl items-center justify-between gap-3 rounded-xl border border-border bg-card px-3.5 py-2.5 text-xs text-foreground shadow-xl"
+        >
           <div className="flex items-center gap-2.5 overflow-hidden">
             <AlertTriangle className="h-4 w-4 shrink-0 text-amber-500" />
             <span className="truncate font-code text-xs text-muted-foreground">
@@ -171,6 +186,7 @@ export function PreviewCanvas({
             <button
               type="button"
               onClick={() => setRuntimeErrors([])}
+              aria-label="Dismiss error"
               className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground"
             >
               <X className="h-3.5 w-3.5" />
