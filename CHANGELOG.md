@@ -100,7 +100,7 @@ This format is based on [Keep a Changelog](https://keepachangelog.com). From the
 [Unreleased]: https://github.com/tanisheesh/Prompt2App/compare/v2.1...HEAD
 [2.1]: https://github.com/tanisheesh/Prompt2App/releases/tag/v2.1
 [2.0.0]: https://github.com/tanisheesh/Prompt2App/tree/2d44f9b
-[1.0.0]: https://github.com/tanisheesh/Prompt2App/tree/c8f842f
+[1.0.0]: https://github.com/tanisheesh/Prompt2App/tree/bc6323b
 
 ---
 
