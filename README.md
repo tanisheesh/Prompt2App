@@ -54,7 +54,7 @@ Spinning up an interactive internal utility, analytics dashboard, calculator, or
 
 | Metric | Value | Source |
 |---|---|---|
-| Automated tests | `76` unit and API tests · `64` Playwright runs across `4` screen sizes, with axe accessibility checks | `tests/` |
+| Automated tests | `76` unit and API tests · `67` Playwright runs across `4` screen sizes, with axe accessibility checks | `tests/` |
 | Rate limits per client IP | `10`/min generate · `20`/min enhance · `10`/min transcribe (per server instance) | `src/app/api/*/route.ts` |
 | Route execution caps | `60s` (`/api/generate`) · `30s` (`/api/enhance`, `/api/transcribe`) | `src/app/api/*/route.ts` |
 | Groq SDK timeout & retries | `55s` timeout · `maxRetries: 2` · 3-model fallback chain | `src/lib/groq.ts`, `src/lib/models.ts` |
