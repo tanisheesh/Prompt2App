@@ -22,6 +22,21 @@ export async function expectNoOverflow(page: Page): Promise<void> {
 }
 
 export async function expectAccessible(page: Page): Promise<void> {
+  // A scan during a fade-in measures the contrast of half-transparent text.
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        document
+          .getAnimations()
+          .filter(
+            (animation) =>
+              animation.playState === 'running' &&
+              animation.effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY
+          )
+          .map((animation) => String(animation.currentTime))
+      )
+    )
+    .toEqual([]);
   const { violations } = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
     .analyze();
