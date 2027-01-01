@@ -177,7 +177,7 @@ test('views, downloads and deletes an app', async ({ page }) => {
 
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    page.getByRole('button', { name: /Download HTML|Save$/ }).click(),
+    page.getByRole('button', { name: /^(Download HTML|Save)$/ }).click(),
   ]);
   expect(download.suggestedFilename()).toBe('saved-app-v1.html');
 
