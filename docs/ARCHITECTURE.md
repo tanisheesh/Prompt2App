@@ -6,7 +6,7 @@
 
 | Layer | Technology | Runtime / Region / Notes |
 |---|---|---|
-| Framework | Next.js (App Router, Turbopack) · TypeScript (`strict: true`) | Node.js `22.x` · Vercel |
+| Framework | Next.js (App Router, Turbopack) · TypeScript (`strict: true`) | Node.js `26.x` on Vercel · `22.x` in CI |
 | UI & Styling | React · Tailwind CSS · Radix UI (`dialog`, `dropdown-menu`, `scroll-area`, `toast`) · `lucide-react` | Obsidian dark CSS variables (`#0C0C0E`), self-hosted `Inter` & `JetBrains Mono` (`next/font/google`) |
 | Validation | Zod | `src/lib/schemas.ts`: payloads of `/api/generate` and `/api/enhance`, byte bounds of `/api/transcribe`; the OpenAPI file is built from the same schemas |
 | AI Code Generation | `groq-sdk` — `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`, `openai/gpt-oss-20b` | `55s` SDK timeout · `maxRetries: 2` · `max_completion_tokens` up to `32,768` |

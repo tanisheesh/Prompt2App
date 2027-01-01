@@ -10,7 +10,7 @@ For local development, see [SETUP.md](SETUP.md).
 
 | Component | Host / Service | Region & Runtime | Configured Limits / Quotas |
 |---|---|---|---|
-| Web App (`/` & `/studio`) | Vercel | Node.js `22.x` · Next.js App Router | Static prerender + dynamic Studio; edge security headers via `vercel.json` |
+| Web App (`/` & `/studio`) | Vercel | Node.js `26.x` · Next.js App Router | Static prerender + dynamic Studio; edge security headers via `vercel.json` |
 | Streaming AI Routes (`/api/*`) | Vercel Functions | Node.js runtime (`src/app/api/*/route.ts`) | `maxDuration = 60` (`/api/generate`), `30` (`/api/enhance`, `/api/transcribe`) |
 | LLM & Speech Inference | Groq Cloud API | HTTPS (`api.groq.com`) | `55s` SDK timeout · `maxRetries: 2` · 3-model fallback chain |
 | Client Workspace Persistence | Browser `localStorage` | End-user device | `0` server storage; `25` projects × `15` versions client-side |
@@ -40,7 +40,7 @@ Configure secrets in the Vercel Project Dashboard (encrypted at rest; never comm
 3. Add `GROQ_API_KEY` from Section 2 and deploy.
 4. Apply production runtime, security, and region optimization via setup-toolkit:
    ```powershell
-   ..\setup-toolkit\scripts\setup-vercel-project.ps1 -Project "prompt2app" -RepoPath . -Region "bom1" -IgnoreDocsOnlyBuilds
+   ..\setup-toolkit\scripts\setup-vercel-project.ps1 -Project "prompt2app" -RepoPath . -NodeVersion "26.x" -Region "bom1" -IgnoreDocsOnlyBuilds
    ```
 
 ### Option B: Self-Host Node Server

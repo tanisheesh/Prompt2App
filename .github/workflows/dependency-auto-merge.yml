@@ -67,8 +67,10 @@ jobs:
           gh label create needs-review -R "$REPO" --color D93F0B \
             --description "Needs manual review" 2>/dev/null || true
 
+          # Labels go through REST: `gh pr edit` also needs the read:org scope, which a
+          # repo + workflow BOT_TOKEN does not have.
           if [ "$CONCLUSION" != "success" ]; then
-            gh pr edit "$pr" -R "$REPO" --add-label needs-review
+            gh api "repos/$REPO/issues/$pr/labels" -f "labels[]=needs-review" --silent
             gh pr comment "$pr" -R "$REPO" --body "⚠️ CI failed on this update, so it wasn't auto-merged. It will be listed in the weekly maintenance report."
             exit 0
           fi
@@ -79,7 +81,7 @@ jobs:
           fi
 
           if [ "$is_major" = "true" ] && [ "$AUTO_MERGE_MAJOR" != "true" ]; then
-            gh pr edit "$pr" -R "$REPO" --add-label needs-review
+            gh api "repos/$REPO/issues/$pr/labels" -f "labels[]=needs-review" --silent
             gh pr comment "$pr" -R "$REPO" --body "🚨 Major version update. CI passed, but it's waiting for a manual review (AUTO_MERGE_MAJOR is off)."
             exit 0
           fi

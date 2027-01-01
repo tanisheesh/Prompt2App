@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| **Status** | v2.0 Live |
+| **Status** | v2.1 Live |
 | **Owner** | Tanish Poddar |
 | **Live URL** | [https://prompt2app.tanisheesh.in](https://prompt2app.tanisheesh.in) |
 | **One-liner** | Turn plain English or spoken prompts into working, multi-version, zero-dependency HTML5 web apps in seconds — powered by Groq LPU. |

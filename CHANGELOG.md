@@ -8,6 +8,10 @@ This format is based on [Keep a Changelog](https://keepachangelog.com). From the
 
 ## [Unreleased]
 
+---
+
+## [2.1] — 2027-01-02
+
 ### ✨ Added
 - Privacy policy, terms of use, and clear pages for missing pages and unexpected errors
 - Footer with a live service status, support links and credits
@@ -40,6 +44,9 @@ This format is based on [Keep a Changelog](https://keepachangelog.com). From the
 - Added `vercel.json` HTTP security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Strict-Transport-Security`, and `Permissions-Policy` scoped to `microphone=(self)`)
 - Added CodeQL SAST scanning, Gitleaks secret scanning, and PR dependency review gates in GitHub Actions
 - Cleared placeholder dummy token in `.env.example` and expanded `.gitignore` coverage for `.env` variants and `brag-output/`
+
+### 💀 Removed
+- Optional AI review workflow, which was never switched on. CodeRabbit reviews pull requests
 
 ### 👆 Dependencies
 - Updated Next.js, TypeScript, Radix UI, Lucide and other packages to their current versions
@@ -90,9 +97,10 @@ This format is based on [Keep a Changelog](https://keepachangelog.com). From the
 
 ---
 
-[Unreleased]: https://github.com/tanisheesh/Prompt2App/compare/v2.0.0...HEAD
-[2.0.0]: https://github.com/tanisheesh/Prompt2App/releases/tag/v2.0.0
-[1.0.0]: https://github.com/tanisheesh/Prompt2App/releases/tag/v1.0.0
+[Unreleased]: https://github.com/tanisheesh/Prompt2App/compare/v2.1...HEAD
+[2.1]: https://github.com/tanisheesh/Prompt2App/releases/tag/v2.1
+[2.0.0]: https://github.com/tanisheesh/Prompt2App/tree/2d44f9b
+[1.0.0]: https://github.com/tanisheesh/Prompt2App/tree/bc6323b
 
 ---
 
